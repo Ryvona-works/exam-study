@@ -8,6 +8,7 @@ window.EXAMS.push({
   questionCount: 60,
   minutes: 60,
   passTarget: 0.8,
+  character: "blackcat",          // 勉強が進むと育つキャラクター（app.js の CHARACTERS の名前）。書かなければ出さない
   passNote: "公式の基準ではない目安です（合格基準は公表されていません）。",
   // weight は予測であり、公式の配点ではない。決め方は README を見る。
   chapters: [

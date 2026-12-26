@@ -53,3 +53,28 @@ details summary{cursor:pointer;min-height:40px;font-weight:bold}
 th{white-space:nowrap}
 #chapterStatus td:first-child,#chapterRates td:first-child,#chapterTable td:first-child{min-width:12em;white-space:normal}
 td button{white-space:nowrap;margin:0}
+button.term{min-height:0;padding:0 2px;margin:0;border:0;border-bottom:2px dotted var(--accent);border-radius:0;background:transparent;color:var(--accent);display:inline;font:inherit;cursor:pointer}
+button.term[aria-expanded=true]{background:#e8f0fd}
+.termpop{background:#fffdf3;border:2px solid #b27d00;border-radius:8px;padding:10px 14px;margin:6px 0 12px;font-size:17px}
+.termpop p{margin:4px 0}
+.termpop button{min-height:40px;padding:4px 14px}
+.points{margin:0;padding-left:1.3em}
+.points li{margin:8px 0}
+.gl-list{list-style:none;margin:0;padding:0;columns:2 16em}
+.gl-list li{margin:4px 0;break-inside:avoid}
+.gl-list button{margin:0}
+.readtag{margin-left:10px;background:var(--okbg);color:var(--ok)}
+.study-buttons{margin-top:8px}
+.expl-details>summary{margin:6px 0}
+.pet{display:flex;align-items:center;gap:10px;margin:0}
+.pet svg{display:block;flex:none}
+.pet-m{justify-content:flex-end;margin:0 0 6px}
+.pet-m svg{width:72px;height:72px}
+.pet-l{margin:4px 0 8px}
+.pet-l svg{width:96px;height:96px}
+.pet-s{margin-left:auto;gap:6px}
+.pet-s svg{width:52px;height:52px}
+.pet-text{font-size:14px;line-height:1.3;color:#555}
+.pet-s .pet-text{font-size:13px}
+@keyframes petpop{0%{transform:scale(.7)}40%{transform:scale(1.18) translateY(-6px)}70%{transform:scale(.95)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:no-preference){.pet.pop svg{animation:petpop .9s ease-out}}

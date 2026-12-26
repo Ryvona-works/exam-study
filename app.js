@@ -302,6 +302,47 @@
     }).catch(function (e) { throw netFail(e); });
   }
 
+  // 混雑（503）・回数の上限（429）・使えないモデル（404）・Google 側の不調（500・504）のときは、別のモデルで聞き直す。
+  var RETRY_CODES = [404, 429, 500, 503, 504];
+  function httpCode(e) { var m = e && e.message && e.message.match(/^HTTP (\d+)/); return m ? +m[1] : 0; }
+  function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  // 聞く順のモデル（最大3つ）：設定のモデル → 軽いモデル（Flash-Lite）→ ほかの Flash。プレビュー版は後ろ。
+  function gemCandidates(key, first) {
+    var listP = gemModels ? Promise.resolve(gemModels) : gemListModels(key).then(function (n) { gemModels = n; return n; }, function () { return []; });
+    return listP.then(function (names) {
+      var bad = /image|tts|audio|live|embed|vision|robotics|computer|exp/i;
+      var flash = names.filter(function (n) { return /flash/i.test(n) && !bad.test(n) && n !== first; });
+      function pick(lite, preview) {
+        return flash.filter(function (n) { return /lite/i.test(n) === lite && /preview/i.test(n) === preview; }).sort().reverse();
+      }
+      var order = [first].concat(pick(true, false), pick(false, false), pick(true, true), pick(false, true));
+      return order.filter(function (n, i) { return n && order.indexOf(n) === i; }).slice(0, 3);
+    });
+  }
+  function gemAskRetry(key, models, text, onRetry) {
+    var i = 0;
+    function next() {
+      var m = models[i++];
+      return gemAsk(key, m, text).then(function (t) { return { text: t, model: m }; }, function (e) {
+        if (RETRY_CODES.indexOf(httpCode(e)) < 0 || i >= models.length) throw e;
+        if (onRetry) onRetry(models[i]);
+        return wait(1500).then(next);
+      });
+    }
+    return next();
+  }
+  // エラーを、どうすればよいかの日本語にする。
+  function friendlyError(e) {
+    var c = httpCode(e), m = (e && e.message) || "";
+    if (c === 503 || c === 500 || c === 504) return "Google の Gemini が混んでいるか、一時的に調子が悪いようです。数分おいて、もう一度押してください。";
+    if (c === 429) return "使える回数や量の上限に当たりました。しばらくおいてから、もう一度押してください。1日の上限なら、次の日に使えるようになります。";
+    if (c === 404) return "設定のモデルが、今は使えません。ホームの設定で「一覧を取得」を押して、別のモデルを選んでください。";
+    if (c === 400 && /API key not valid|API_KEY_INVALID/i.test(m)) return "API キーが正しくないようです。ホームの設定で、キーを入れ直してください。";
+    if (c === 400 && /location/i.test(m)) return "今いる国や地域からは、Gemini の API を使えないようです。";
+    if (c === 401 || c === 403) return "このキーでは Gemini の API を使えないようです。キーの権限や制限を確かめるか、Google AI Studio でキーを作り直してください。";
+    return c ? "" : m;
+  }
+
   function buildPrompt(exam, q, userQ) {
     var lines = [];
     lines.push("あなたは資格試験の勉強を手伝う先生です。次の問題について、やさしい日本語で、くわしく教えてください。");
@@ -368,16 +409,24 @@
         var modelP = st.geminiModel ? Promise.resolve(st.geminiModel) : gemListModels(st.geminiKey).then(function (names) {
           gemModels = names; var m = pickDefaultModel(names); var s2 = getSettings(); s2.geminiModel = m; setSettings(s2); return m;
         });
+        var chosen = "";
         modelP.then(function (model) {
           if (!model) throw new Error("使えるモデルが見つかりませんでした。");
-          return gemAsk(st.geminiKey, model, buildPrompt(exam, q, userQ.value));
-        }).then(function (text) {
+          chosen = model;
+          return gemCandidates(st.geminiKey, model);
+        }).then(function (models) {
+          return gemAskRetry(st.geminiKey, models, buildPrompt(exam, q, userQ.value), function (nextModel) {
+            out.textContent = "設定のモデルから答えをもらえなかったので、別のモデル（" + nextModel + "）で聞き直しています…";
+          });
+        }).then(function (r) {
           out.textContent = "";
-          out.appendChild(h("div", { class: "aiout", id: "aiAnswer" }, text));
+          out.appendChild(h("div", { class: "aiout", id: "aiAnswer" }, r.text));
+          if (r.model !== chosen) out.appendChild(h("p", { class: "muted", id: "aiModelUsed" }, "設定のモデルから答えをもらえなかったので、" + r.model + " が答えました。" + (/lite/i.test(r.model) ? "軽いモデルなので、答えが短いことがあります。" : "")));
           out.appendChild(h("p", { class: "muted" }, "AI の答えは間違うことがあります。大事な点は、用意された解説や公式の資料でも確かめてください。"));
         }).catch(function (e) {
           out.textContent = "";
-          fallback("Gemini から答えをもらえませんでした。" + e.message);
+          var f = friendlyError(e);
+          fallback("Gemini から答えをもらえませんでした。" + (f ? f + "（くわしく：" + e.message + "）" : e.message));
         });
       }, "primary", { id: "askGemini" }));
     } else {
@@ -565,7 +614,7 @@
   // o: { sel, locked, showAnswer, onChange }
   function questionCard(exam, q, o) {
     var wrap = h("div", { class: "card", "data-qid": q.id });
-    var hint = q.type === "multi" ? "当てはまるものを" + q.answer.length + "つ選んでください（全部合って正解）" : "1つ選んでください";
+    var hint = q.type === "multi" ? "当てはまるものをすべて選んでください（全部合って正解）" : "1つ選んでください";
     wrap.appendChild(h("div", {},
       h("span", { class: "tag" }, chapterName(exam, q.chapter)), h("span", { class: "tag" }, q.topic),
       q.status === "仮" ? h("span", { class: "tag", title: "まだ人が確かめていない問題" }, "仮の問題") : null));

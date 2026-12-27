@@ -298,7 +298,7 @@
   // ---------- 画面の出し分け ----------
   function render() {
     if (S.view !== "exam") stopTimer();
-    if (STUDY_VIEWS[S.view] && examBusy()) S.view = "home"; // 試験の途中は、勉強と辞書を開かない
+    if (STUDY_VIEWS[S.view] && examBusy()) S.view = "home"; // 守り：試験を解いている画面からは、勉強と辞書を開かない（今は試験の画面から勉強へ行く道はない）
     app.textContent = "";
     var dn = draftNote();
     if (dn) app.appendChild(dn);
@@ -1106,7 +1106,8 @@
   // ---------- 勉強（要点まとめ）と辞書 ----------
   var STUDY_VIEWS = { studyHome: 1, studyChapter: 1, studyPage: 1, glossary: 1, term: 1 };
   // 試験の途中（保存されている）のあいだは、勉強と辞書を開かない。ホームに戻って開く抜け道もふさぐ。
-  function examBusy() { return !!load(KEY_EXAM, null); }
+  // 試験モードで解いている画面の間だけ、勉強と辞書を開かない（途中でやめた試験が保存されていても、試験の画面を離れれば開ける。2026-12-27 オーナー「すべておすすめ」）
+  function examBusy() { return S.view === "exam"; }
   function normS(s) {
     return String(s).normalize("NFKC").toLowerCase().replace(/\s+/g, "").replace(/[\u30a1-\u30f6]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 96); });
   }
@@ -1199,11 +1200,9 @@
   function studyButtons(ex) {
     var hasS = ex.study.length > 0, hasG = ex.glossary.length > 0;
     if (!hasS && !hasG) return null;
-    var busy = examBusy();
     return h("div", { class: "row study-buttons" },
-      hasS ? btn("勉強（要点まとめ）", function () { S.exam = ex; S.st = { ch: null, id: null }; go("studyHome"); }, "", { "data-study": ex.id, disabled: busy }) : null,
-      hasG ? btn("辞書", function () { S.exam = ex; S.gl = { q: "", id: null, back: null }; go("glossary"); }, "", { "data-glossary": ex.id, disabled: busy }) : null,
-      busy ? h("p", { class: "muted", id: "busyNote" }, "途中の試験があるので、試験を終えるまで、勉強と辞書は開けません。") : null);
+      hasS ? btn("勉強（要点まとめ）", function () { S.exam = ex; S.st = { ch: null, id: null }; go("studyHome"); }, "", { "data-study": ex.id }) : null,
+      hasG ? btn("辞書", function () { S.exam = ex; S.gl = { q: "", id: null, back: null }; go("glossary"); }, "", { "data-glossary": ex.id }) : null);
   }
 
   function studyRead(ex, s) { return !!getProg(ex.id).read[s.id]; }
